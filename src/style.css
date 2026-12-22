@@ -779,6 +779,7 @@ svg {
     min-height: 52px;
     padding: 8px 12px;
     border-radius: 12px;
+    border-color: transparent;
     background: transparent;
     font-size: 11px;
   }
@@ -803,7 +804,7 @@ svg {
     padding: 13px 14px;
   }
   .entry-actions {
-    width: 100%;
+    width: calc(100% - 54px);
     margin-left: 54px;
   }
   .icon-btn {
