@@ -1,4 +1,4 @@
-name: NovaLock builds
+name: NovaLock multiplatform builds
 
 on:
   push:
@@ -12,18 +12,18 @@ permissions:
 
 jobs:
   desktop:
-    name: Desktop (${{ matrix.platform }})
+    name: Desktop - ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: windows-latest
-            args: --bundles nsis,msi
-          - platform: macos-latest
-            args: --bundles dmg
-          - platform: ubuntu-22.04
-            args: --bundles appimage,deb
-    runs-on: ${{ matrix.platform }}
+          - os: windows-latest
+            bundles: nsis,msi
+          - os: macos-latest
+            bundles: dmg
+          - os: ubuntu-22.04
+            bundles: appimage,deb
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,14 +40,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libwebkit2gtk-4.1-dev
       - run: npm ci
-      - run: npm run tauri:build -- ${{ matrix.args }}
+      - run: npm run tauri:build -- --bundles ${{ matrix.bundles }}
       - uses: actions/upload-artifact@v4
         with:
-          name: novalock-${{ matrix.platform }}
+          name: novalock-${{ matrix.os }}
           path: src-tauri/target/release/bundle/**
 
   android:
-    name: Android APK
+    name: Android - APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,17 +59,18 @@ jobs:
         with:
           targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
       - uses: android-actions/setup-android@v3
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential curl wget file libssl-dev
+        with:
+          ndk-version: 27.2.12479018
       - run: npm ci
       - name: Initialize Android project
         run: |
-          if [ ! -d src-tauri/gen/android ]; then npm run android:init; fi
-      - name: Build Android APK
+          if [ ! -d src-tauri/gen/android ]; then
+            npm run android:init
+          fi
+      - name: Build APK
         run: npm run android:build
       - uses: actions/upload-artifact@v4
         with:
-          name: novalock-android
+          name: novalock-android-apk
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: warn
