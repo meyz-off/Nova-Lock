@@ -23,12 +23,16 @@ jobs:
         shell: bash
         run: |
           required=(
-            package-lock.json
+            app-icon.svg
+            index.html
+            vite.config.js
             src/app.js
             src/style.css
             src-tauri/Cargo.toml
+            src-tauri/build.rs
             src-tauri/src/lib.rs
             src-tauri/src/commands.rs
+            src-tauri/capabilities/default.json
           )
           missing=()
           for file in "${required[@]}"; do
@@ -64,7 +68,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -73,8 +76,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libwebkit2gtk-4.1-dev
-      - run: npm ci
+          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libwebkit2gtk-4.1-dev
+      - run: npm install --no-audit --no-fund
+      - name: Generate app icons
+        run: npx tauri icon app-icon.svg
       - run: npm run tauri:build -- --bundles ${{ matrix.bundles }}
       - uses: actions/upload-artifact@v4
         with:
@@ -91,14 +96,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+          targets: aarch64-linux-android, armv7-linux-androideabi, i686-linux-android, x86_64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
       - uses: android-actions/setup-android@v3
         with:
-          ndk-version: 27.2.12479018
-      - run: npm ci
+          packages: "platforms;android-34 build-tools;34.0.0 ndk;27.2.12479018"
+      - name: Set Android NDK environment
+        run: |
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - run: npm install --no-audit --no-fund
+      - name: Generate Android icons
+        run: npx tauri icon app-icon.svg
       - name: Initialize Android project
         run: |
           if [ ! -d src-tauri/gen/android ]; then

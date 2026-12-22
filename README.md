@@ -11,9 +11,7 @@ NovaLock est un gestionnaire de mots de passe construit avec Tauri 2, Rust, Vite
 
 ## État du dépôt
 
-Le dépôt contient actuellement les premiers fichiers de configuration multiplateforme et le workflow GitHub Actions. L'importation complète du projet source fourni dans l'archive `novalock-pc.zip` reste à effectuer avant de pouvoir compiler l'application : les sources de l'interface (`src/`) et les modules Rust (`src-tauri/src/`) doivent être présents.
-
-Les builds CI ne seront donc pas considérés comme validés tant que cette importation n'est pas terminée et que les quatre cibles n'ont pas passé leurs compilations.
+Le projet source est complet : interface Vite (`src/`), commandes Rust (`src-tauri/src/`) et configuration Tauri multiplateforme. Le coffre est stocké localement dans le dossier de données de l'application et chiffré avec AES-256-GCM. La clé est dérivée du mot de passe maître avec Argon2id.
 
 ## Prérequis
 
@@ -25,10 +23,13 @@ Les builds CI ne seront donc pas considérés comme validés tant que cette impo
 ## Commandes
 
 ```bash
-npm ci
+npm install
+npx tauri icon app-icon.svg
 npm run tauri:dev
 npm run tauri:build
 ```
+
+Les icônes générées dans `src-tauri/icons/` ne sont pas versionnées : régénérez-les avec `npx tauri icon app-icon.svg` avant un build local.
 
 Android :
 
