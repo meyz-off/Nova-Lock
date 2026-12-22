@@ -157,5 +157,7 @@ jobs:
           prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || (github.event_name != 'workflow_dispatch' && contains(github.ref_name, '-')) }}
           generate_release_notes: true
           files: |
-            release-assets/**/NovaLock*
+            release-assets/**/NovaLock*.AppImage
+            release-assets/**/NovaLock*.exe
+            release-assets/**/NovaLock*.dmg
             release-assets/**/*.apk
