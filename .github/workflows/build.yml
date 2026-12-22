@@ -11,6 +11,11 @@ on:
         description: "Tag de la release (ex. v0.1.0)"
         required: true
         type: string
+      prerelease:
+        description: "Publier comme pre-release"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -149,5 +154,6 @@ jobs:
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || (github.event_name != 'workflow_dispatch' && contains(github.ref_name, '-')) }}
           generate_release_notes: true
           files: release-assets/**/*
