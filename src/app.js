@@ -2,6 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import "./style.css";
+import appIconUrl from "../app-icon.svg?url";
+
+const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+document.documentElement.classList.toggle("is-mobile", isMobile);
 
 const appEl = document.querySelector("#app");
 
@@ -95,10 +99,11 @@ async function copyText(text, label) {
 }
 
 function titlebarHtml() {
+  if (isMobile) return "";
   return `
     <header class="titlebar" data-tauri-drag-region>
       <div class="titlebar-brand" data-tauri-drag-region>
-        <span class="titlebar-logo">${icons.shield}</span>
+        <img class="titlebar-logo" src="${appIconUrl}" alt="" />
         <span data-tauri-drag-region>NovaLock</span>
       </div>
       <div class="titlebar-controls">
@@ -116,7 +121,7 @@ function authScreenHtml() {
     ${titlebarHtml()}
     <main class="auth">
       <form class="auth-card" id="auth-form">
-        <div class="auth-logo">${icons.lock}</div>
+        <img class="auth-logo" src="${appIconUrl}" alt="NovaLock" />
         <h1>${isSetup ? "Créer votre coffre" : "Déverrouiller NovaLock"}</h1>
         <p class="auth-sub">
           ${
@@ -204,7 +209,7 @@ function vaultViewHtml() {
     ${
       emptyVault
         ? `<div class="empty-state">
-             <div class="empty-icon">${icons.lock}</div>
+             <img class="empty-app-icon" src="${appIconUrl}" alt="" />
              <h2>Votre coffre est vide</h2>
              <p>Ajoutez votre premier mot de passe. Il sera chiffré et stocké uniquement sur cet appareil.</p>
              <button class="btn btn-primary" data-action="new-entry">${icons.plus}<span>Ajouter une entrée</span></button>
@@ -341,7 +346,7 @@ function modalHtml() {
 
 function render() {
   if (state.screen === "loading") {
-    appEl.innerHTML = `${titlebarHtml()}<main class="auth"><div class="auth-card"><div class="auth-logo">${icons.shield}</div><p class="muted">Chargement…</p></div></main>`;
+    appEl.innerHTML = `${titlebarHtml()}<main class="auth"><div class="auth-card"><img class="auth-logo" src="${appIconUrl}" alt="NovaLock" /><p class="muted">Chargement…</p></div></main>`;
     return;
   }
   if (state.screen === "setup" || state.screen === "unlock") {
