@@ -128,6 +128,8 @@ jobs:
           if [ ! -d src-tauri/gen/android ]; then
             npm run android:init
           fi
+      - name: Apply app icon to Android project
+        run: npx tauri icon app-icon.svg
       - name: Setup Android signing
         env:
           ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
