@@ -128,13 +128,92 @@ jobs:
           if [ ! -d src-tauri/gen/android ]; then
             npm run android:init
           fi
-      - name: Build APK
+      - name: Setup Android signing
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEY_BASE64" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Missing signing secrets. Add ANDROID_KEY_BASE64, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          cd src-tauri/gen/android
+          printf '%s' "$ANDROID_KEY_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.jks"
+          {
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "password=$ANDROID_KEY_PASSWORD"
+            echo "storeFile=$RUNNER_TEMP/keystore.jks"
+          } > keystore.properties
+      - name: Configure Gradle signing
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          path = Path("src-tauri/gen/android/app/build.gradle.kts")
+          text = path.read_text()
+
+          if 'signingConfigs.getByName("release")' in text:
+              print("Release signing already configured.")
+              sys.exit(0)
+
+          imports = ""
+          if "import java.util.Properties" not in text:
+              imports += "import java.util.Properties\n"
+          if "import java.io.FileInputStream" not in text:
+              imports += "import java.io.FileInputStream\n"
+          text = imports + text
+
+          signing = '''    signingConfigs {
+                  create("release") {
+                      val keystorePropertiesFile = rootProject.file("keystore.properties")
+                      val keystoreProperties = Properties()
+                      if (keystorePropertiesFile.exists()) {
+                          keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+                      }
+                      keyAlias = keystoreProperties["keyAlias"] as String
+                      keyPassword = keystoreProperties["password"] as String
+                      storeFile = file(keystoreProperties["storeFile"] as String)
+                      storePassword = keystoreProperties["password"] as String
+                  }
+              }
+          '''
+
+          text, n = re.subn(r'(android\s*\{)', lambda m: m.group(1) + "\n" + signing, text, count=1)
+          if n != 1:
+              sys.exit("Could not find the android { } block in app/build.gradle.kts")
+
+          text, n = re.subn(
+              r'(getByName\("release"\)\s*\{|(?<!getByName\(")release\s*\{)',
+              lambda m: m.group(1) + '\n            signingConfig = signingConfigs.getByName("release")',
+              text,
+              count=1,
+          )
+          if n != 1:
+              sys.exit("Could not find the release build type in app/build.gradle.kts")
+
+          path.write_text(text)
+          print("Release signing configured.")
+          PY
+      - name: Build signed APK
         run: npm run android:build
+      - name: Verify APK signature
+        run: |
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' | sort | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error::No APK found after build."
+            exit 1
+          fi
+          echo "APK: $APK"
+          APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -type f -name apksigner | sort | tail -n 1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
       - uses: actions/upload-artifact@v4
         with:
           name: novalock-android-apk
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-          if-no-files-found: warn
+          if-no-files-found: error
 
   release:
     name: Publish GitHub Release
