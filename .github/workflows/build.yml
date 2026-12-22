@@ -11,7 +11,42 @@ permissions:
   contents: write
 
 jobs:
+  preflight:
+    name: Check project sources
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        name: Verify build inputs
+        shell: bash
+        run: |
+          required=(
+            package-lock.json
+            src/app.js
+            src/style.css
+            src-tauri/Cargo.toml
+            src-tauri/src/lib.rs
+            src-tauri/src/commands.rs
+          )
+          missing=()
+          for file in "${required[@]}"; do
+            [ -f "$file" ] || missing+=("$file")
+          done
+          if [ "${#missing[@]}" -eq 0 ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "All required build sources are present."
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Builds skipped: required project files are missing from the repository:"
+            printf ' - %s\n' "${missing[@]}"
+            echo "The original source archive must be imported before installers/APKs can be built."
+          fi
+
   desktop:
+    needs: preflight
+    if: needs.preflight.outputs.ready == 'true'
     name: Desktop - ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -47,6 +82,8 @@ jobs:
           path: src-tauri/target/release/bundle/**
 
   android:
+    needs: preflight
+    if: needs.preflight.outputs.ready == 'true'
     name: Android - APK
     runs-on: ubuntu-latest
     steps:
@@ -77,8 +114,8 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [desktop, android]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.preflight.outputs.ready == 'true'
+    needs: [preflight, desktop, android]
     runs-on: ubuntu-latest
     steps:
       - name: Download all build artifacts
