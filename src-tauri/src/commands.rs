@@ -173,6 +173,82 @@ fn validate_input(input: &EntryInput) -> Result<(), String> {
     Ok(())
 }
 
+/// Export le coffre chiffré (nonce + données) pour sauvegarde externe.
+#[tauri::command]
+pub fn export_vault(app: AppHandle) -> Result<(String, String), String> {
+    let path = vault_path(&app)?;
+    let file = read_vault_file(&path)?;
+    Ok((file.nonce, file.data))
+}
+
+/// Remplace le coffre par un contenu chiffré fourni (import).
+#[tauri::command]
+pub fn import_vault(
+    app: AppHandle,
+    state: State<'_, VaultState>,
+    nonce: String,
+    data: String,
+) -> Result<Vec<Entry>, String> {
+    let path = vault_path(&app)?;
+    let _ = read_vault_file(&path)?;
+    let file = VaultFile {
+        version: VAULT_VERSION,
+        salt: B64.encode(random_bytes::<16>()),
+        nonce,
+        data,
+    };
+    let json = serde_json::to_string_pretty(&file)
+        .map_err(|e| format!("Erreur de sérialisation du coffre : {e}"))?;
+    let tmp_path = path.with_extension("json.tmp");
+    fs::write(&tmp_path, json).map_err(|e| format!("Impossible d'écrire le coffre : {e}"))?;
+    fs::rename(&tmp_path, &path)
+        .map_err(|e| format!("Impossible de sauvegarder le coffre : {e}"))?;
+    let mut guard = state.inner.lock().map_err(|e| e.to_string())?;
+    *guard = None;
+    Ok(Vec::new())
+}
+
+/// Change le mot de passe maître tout en conservant les mêmes entrées.
+#[tauri::command]
+pub fn change_master_password(
+    app: AppHandle,
+    state: State<'_, VaultState>,
+    old_password: String,
+    new_password: String,
+) -> Result<Vec<Entry>, String> {
+    if new_password.chars().count() < 8 {
+        return Err("Le nouveau mot de passe maître doit contenir au moins 8 caractères.".to_string());
+    }
+    let path = vault_path(&app)?;
+    let file = read_vault_file(&path)?;
+    let salt = B64.decode(&file.salt)
+        .map_err(|_| "Coffre corrompu : salt invalide.".to_string())?;
+    let key = derive_key(&old_password, &salt)?;
+    let entries = decrypt_entries(&key, &file.nonce, &file.data)?;
+    let new_key = derive_key(&new_password, &salt)?;
+    let (nonce, data) = encrypt_entries(&new_key, &entries)?;
+    let new_file = VaultFile {
+        version: VAULT_VERSION,
+        salt: B64.encode(salt),
+        nonce,
+        data,
+    };
+    let json = serde_json::to_string_pretty(&new_file)
+        .map_err(|e| format!("Erreur de sérialisation du coffre : {e}"))?;
+    let tmp_path = path.with_extension("json.tmp");
+    fs::write(&tmp_path, json).map_err(|e| format!("Impossible d'écrire le coffre : {e}"))?;
+    fs::rename(&tmp_path, &path)
+        .map_err(|e| format!("Impossible de sauvegarder le coffre : {e}"))?;
+    let mut guard = state.inner.lock().map_err(|e| e.to_string())?;
+    *guard = Some(Unlocked {
+        key: new_key,
+        salt,
+        entries,
+        path,
+    });
+    Ok(entries)
+}
+
 #[tauri::command]
 pub fn vault_exists(app: AppHandle) -> Result<bool, String> {
     Ok(vault_path(&app)?.exists())
