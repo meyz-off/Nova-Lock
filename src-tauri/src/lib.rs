@@ -16,6 +16,9 @@ pub fn run() {
             commands::update_entry,
             commands::delete_entry,
             commands::generate_password,
+            commands::export_vault,
+            commands::import_vault,
+            commands::change_master_password,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de NovaLock");
